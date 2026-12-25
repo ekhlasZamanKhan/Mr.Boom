@@ -1,20 +1,37 @@
 const $ = (id) => document.getElementById(id);
 const show = (id) => ["setup", "login", "chat", "memory"].forEach((v) => ($(v).hidden = v !== id));
 const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls || "" });
-const bubble = (text, cls, img) => {
+function home(on) {
+  $("home").hidden = !on;
+  $("log").hidden = on;
+  const h = new Date().getHours();
+  const part = h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 17 ? "Good afternoon" : h >= 17 && h < 21 ? "Good evening" : "Hello, night owl";
+  $("greet").textContent = part;
+  if (!on) $("log").lastElementChild?.scrollIntoView();
+}
+const bubble = (text, cls, img, at) => {
+  const turn = el("div", "", "turn " + (cls === "user" ? "user" : "model"));
+  if (cls !== "user") turn.append(Object.assign(el("img", "", "av"), { src: "logo.png", alt: "Mr. Boom" }));
   const d = el("div", text, "msg " + cls);
   if (img) d.prepend(Object.assign(el("img", ""), { src: img, alt: "Attached photo" }));
-  $("log").append(d);
-  d.scrollIntoView();
+  const when = at ? new Date(at) : new Date();
+  const today = when.toDateString() === new Date().toDateString();
+  turn.append(d, el("time", when.toLocaleString([], { ...(today ? {} : { day: "numeric", month: "short" }), hour: "numeric", minute: "2-digit" })));
+  $("log").append(turn);
+  home(false);
   return d;
 };
 const button = (label, fn) => Object.assign(el("button", label), { onclick: fn });
 let db;
+// Publishable key only, never a secret key.
+const SUPABASE_URL = "https://lukohkxttlsmdoipegog.supabase.co";
+const SUPABASE_KEY = "sb_publishable_pIkS8cLqaMc17cRqRylwow_tD8-3yuO";
 
 async function start() {
-  // Safe to be public: data is protected by login and Row Level Security.
-  const url = "https://lukohkxttlsmdoipegog.supabase.co", key = "sb_publishable_pIkS8cLqaMc17cRqRylwow_tD8-3yuO";
-  $("reset").hidden = true;
+  const builtIn = SUPABASE_URL.startsWith("https://");
+  const url = builtIn ? SUPABASE_URL : localStorage.getItem("url");
+  const key = builtIn ? SUPABASE_KEY : localStorage.getItem("key");
+  if (!url || !key) return show("setup");
   db = supabase.createClient(url, key);
   const { data } = await db.auth.getSession();
   data.session ? enter() : show("login");
@@ -22,8 +39,8 @@ async function start() {
 
 async function enter() {
   show("chat");
-  $("tab").hidden = $("out").hidden = $("note").hidden = false;
-  const { data, error } = await db.from("messages").select("role,content,image_path").order("id", { ascending: false }).limit(100);
+  $("tab").hidden = $("gear").hidden = $("note").hidden = false;
+  const { data, error } = await db.from("messages").select("role,content,image_path,created_at").order("id", { ascending: false }).limit(100);
   $("log").replaceChildren();
   if (error) return bubble(error.message, "");
   const paths = data.map((m) => m.image_path).filter(Boolean);
@@ -32,7 +49,8 @@ async function enter() {
     const signed = await db.storage.from("photos").createSignedUrls(paths, 3600);
     signed.data?.forEach((s) => (urls[s.path] = s.signedUrl));
   }
-  data.reverse().forEach((m) => bubble(m.content, m.role, urls[m.image_path]));
+  data.reverse().forEach((m) => bubble(m.content, m.role, urls[m.image_path], m.created_at));
+  home(true);
 }
 
 async function saveFact(fact) {
@@ -45,7 +63,7 @@ function propose(fact) {
   const card = bubble("Remember this?\n" + fact + "\n", "card");
   card.append(
     button("Save", async () => { if (await saveFact(fact)) card.textContent = "Saved: " + fact; }), " ",
-    button("No", () => card.remove()));
+    button("No", () => card.parentElement.remove()));
   card.scrollIntoView();
 }
 
@@ -69,7 +87,6 @@ $("setup").onsubmit = (e) => {
   localStorage.setItem("key", $("key").value.trim());
   location.reload();
 };
-$("reset").onclick = () => { localStorage.clear(); location.reload(); };
 $("login").onsubmit = async (e) => {
   e.preventDefault();
   const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("pass").value });
@@ -100,7 +117,8 @@ $("send").onsubmit = async (e) => {
   $("text").value = "";
   setPhoto(null);
   const mine = bubble(message, "user", file && URL.createObjectURL(file));
-  const wait = bubble("Thinking…", "model");
+  const wait = bubble("", "model");
+  wait.innerHTML = '<span class="dots" role="status" aria-label="Thinking"><i></i><i></i><i></i></span>';
   let imagePath = null;
   try {
     if (file) {
@@ -118,6 +136,7 @@ $("send").onsubmit = async (e) => {
     }
     wait.textContent = data.reply;
     speak(data.reply);
+    wait.scrollIntoView({ block: "nearest" });
     data.memories.forEach(propose);
   } catch (err) {
     wait.textContent = err.message;
@@ -204,9 +223,26 @@ $("yes").onclick = async () => {
   if (!error) ({ error } = await db.from("messages").delete().gt("id", 0));
   $("yes").disabled = send.disabled = false;
   $("ask").hidden = true;
-  if (error) return bubble("Could not clear history: " + error.message, "");
+  if (error) return alert("Could not clear history: " + error.message);
   $("log").replaceChildren();
+  $("settings").close();
+  home(true);
 };
+
+$("gear").onclick = () => { $("ask").hidden = true; $("settings").showModal(); };
+$("close").onclick = () => $("settings").close();
+$("brand").onclick = () => {
+  if ($("tab").hidden) return;
+  show("chat");
+  $("tab").textContent = "Memory";
+  home(true);
+};
+$("resume").onclick = () => home(false);
+document.querySelectorAll("[data-ask],[data-fill]").forEach((b) => (b.onclick = () => {
+  if ($("go").disabled) return;
+  $("text").value = b.dataset.ask || b.dataset.fill;
+  b.dataset.ask ? $("send").requestSubmit() : $("text").focus();
+}));
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 start();
