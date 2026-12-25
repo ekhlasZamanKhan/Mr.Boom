@@ -21,6 +21,10 @@ const bubble = (text, cls, img, at) => {
   home(false);
   return d;
 };
+function link(node, text) {
+  node.replaceChildren(...text.split(/(https?:\/\/\S+)/).map((p, i) =>
+    i % 2 ? Object.assign(el("a", new URL(p).hostname), { href: p, target: "_blank", rel: "noopener noreferrer" }) : p));
+}
 const button = (label, fn) => Object.assign(el("button", label), { onclick: fn });
 let db;
 // Publishable key only, never a secret key.
@@ -49,7 +53,11 @@ async function enter() {
     const signed = await db.storage.from("photos").createSignedUrls(paths, 3600);
     signed.data?.forEach((s) => (urls[s.path] = s.signedUrl));
   }
-  data.reverse().forEach((m) => bubble(m.content, m.role, urls[m.image_path], m.created_at));
+  data.reverse().forEach((m) => {
+    const d = bubble("", m.role, null, m.created_at);
+    link(d, m.content);
+    if (urls[m.image_path]) d.prepend(Object.assign(el("img", ""), { src: urls[m.image_path], alt: "Attached photo" }));
+  });
   home(true);
 }
 
@@ -98,8 +106,8 @@ $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
 $("tab").onclick = () => {
   const toMemory = $("memory").hidden;
   show(toMemory ? "memory" : "chat");
-  $("tab").textContent = toMemory ? "Chat" : "Memory";
-  if (toMemory) loadFacts();
+  $("tab").textContent = toMemory ? "Chat" : "Planner";
+  if (toMemory) { loadFacts(); loadPlanner(); }
 };
 $("add").onsubmit = async (e) => {
   e.preventDefault();
@@ -134,7 +142,8 @@ $("send").onsubmit = async (e) => {
       const info = await error.context?.json?.().catch(() => null);
       throw new Error(info?.error || error.message);
     }
-    wait.textContent = data.reply;
+    link(wait, data.reply);
+    if (data.plan?.length) proposePlan(data.plan);
     speak(data.reply);
     wait.scrollIntoView({ block: "nearest" });
     data.memories.forEach(propose);
@@ -234,7 +243,7 @@ $("close").onclick = () => $("settings").close();
 $("brand").onclick = () => {
   if ($("tab").hidden) return;
   show("chat");
-  $("tab").textContent = "Memory";
+  $("tab").textContent = "Planner";
   home(true);
 };
 $("resume").onclick = () => home(false);
@@ -243,6 +252,63 @@ document.querySelectorAll("[data-ask],[data-fill]").forEach((b) => (b.onclick = 
   $("text").value = b.dataset.ask || b.dataset.fill;
   b.dataset.ask ? $("send").requestSubmit() : $("text").focus();
 }));
+
+function proposePlan(plan) {
+  const card = bubble("Save this plan? It replaces any plan on the same days.\n\n" + plan.map((p) => p.day + "\n" + p.body).join("\n\n") + "\n", "card");
+  card.append(button("Save", async () => {
+    const { error } = await db.from("plans").upsert(plan.map(({ day, body }) => ({ day, body })), { onConflict: "user_id,day" });
+    if (error) return alert(error.message);
+    card.textContent = "Plan saved. Open Planner to edit it.";
+  }), " ", button("No", () => card.parentElement.remove()));
+}
+
+async function loadPlanner() {
+  const run = async (q) => { const r = await q; r.error ? alert(r.error.message) : loadPlanner(); };
+  const p = await db.from("plans").select("id,day,body").order("day");
+  const r = await db.from("reminders").select("id,body,due_at").eq("sent", false).order("due_at");
+  if (p.error || r.error) return alert((p.error || r.error).message);
+  $("plans").replaceChildren(...p.data.map((x) => {
+    const box = el("div", "", "row");
+    const input = Object.assign(el("textarea", ""), { value: x.body });
+    box.append(el("strong", x.day), input,
+      button("Save", () => run(db.from("plans").update({ body: input.value }).eq("id", x.id))),
+      button("Delete", () => confirm("Delete this plan?") && run(db.from("plans").delete().eq("id", x.id))));
+    return box;
+  }));
+  $("reminders").replaceChildren(...r.data.map((x) => {
+    const box = el("div", "", "row");
+    box.append(el("span", new Date(x.due_at).toLocaleString() + ": " + x.body),
+      button("Delete", () => run(db.from("reminders").delete().eq("id", x.id))));
+    return box;
+  }));
+}
+
+$("notify").onclick = async () => {
+  try {
+    if ((await Notification.requestPermission()) !== "granted") throw new Error("Permission not granted");
+    const reg = await navigator.serviceWorker.ready;
+    const { data, error } = await db.functions.invoke("chat", { body: { action: "vapid" } });
+    if (error || !data.key) throw new Error("VAPID_PUBLIC_KEY is missing");
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data.key });
+    const saved = await db.from("push_subs").upsert({ endpoint: sub.endpoint, sub: sub.toJSON() });
+    if (saved.error) throw saved.error;
+    alert("Notifications are on for this device.");
+  } catch (e) { alert("Could not enable notifications: " + e.message); }
+};
+
+let weatherText = "";
+function tick() {
+  $("live").textContent = "Dhaka " + new Date().toLocaleString("en-GB", { timeZone: "Asia/Dhaka", weekday: "short", hour: "2-digit", minute: "2-digit" }) + weatherText;
+}
+async function loadWeather() {
+  try {
+    const r = await (await fetch("https://api.open-meteo.com/v1/forecast?latitude=23.81&longitude=90.41&current=temperature_2m")).json();
+    weatherText = ` · ${Math.round(r.current.temperature_2m)}°C (Open-Meteo)`;
+  } catch { weatherText = ""; }
+  tick();
+}
+tick(); loadWeather();
+setInterval(tick, 15000); setInterval(loadWeather, 900000);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 start();
