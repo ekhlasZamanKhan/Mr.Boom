@@ -3,39 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#5b21b6">
+<meta name="theme-color" content="#050811">
 <title>Mr. Boom</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <style>
+:root{color-scheme:dark;--bg:#050811;--panel:#101620;--line:#2b3340;--text:#e8ebf0;--dim:#8d96a5;--accent:#b8c0cc}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;font:16px system-ui,sans-serif;background:#fff7d6;color:#241047;height:100dvh;display:flex;flex-direction:column}
-header{background:#5b21b6;color:#fff;padding:10px 14px;display:flex;gap:8px;align-items:center}
-h1{font-size:1.3rem;margin:0;flex:1}
-main,section{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:700px;margin:auto}
-.list{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
-.msg,.card{padding:10px 13px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;max-width:88%}
-.user{align-self:flex-end;background:#ffcc33}
-.card{border:2px dashed #e0218a}
-.row,form{display:flex;gap:8px;padding:8px}
-form.col{flex-direction:column}
-input,textarea{flex:1;min-width:0;font:inherit;padding:10px;border:2px solid #5b21b6;border-radius:12px}
-button{font:inherit;padding:9px 14px;border:0;border-radius:12px;background:#e0218a;color:#fff;cursor:pointer}
-#note{margin:0;padding:6px 14px;background:#ffcc33;font-size:.85rem}
-#ask{margin:0 8px;max-width:none;flex-wrap:wrap}#ask span{flex:1 1 100%}
-button:disabled{opacity:.5}
+body{margin:0;font:15px/1.5 "Segoe UI",Roboto,system-ui,sans-serif;background:var(--bg);color:var(--text);height:100dvh;display:flex;flex-direction:column}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+header img{width:40px;height:40px;border-radius:8px}
+h1{font-size:.95rem;letter-spacing:.2em;text-transform:uppercase;margin:0;flex:1;font-weight:600}
+main,section{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:760px;margin:auto}
+.list{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.msg{padding:10px 14px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);max-width:88%;align-self:flex-start}
+.user{align-self:flex-end;border-color:var(--accent);background:#1c2330}
+.msg img{display:block;max-width:100%;max-height:240px;border-radius:6px;margin-bottom:6px}
+.card{border:1px dashed var(--accent)}
+.row,form{display:flex;gap:8px;padding:8px 10px;flex-wrap:wrap;align-items:center}
+#send{flex-wrap:nowrap;gap:6px}form.col{flex-direction:column;align-items:stretch;padding:20px}
+input,textarea,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-width:0}
+input,textarea{flex:1}.col input{flex:none}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:disabled{opacity:.4}:focus-visible{outline:2px solid var(--accent)}
+.primary,[aria-pressed=true]{background:linear-gradient(135deg,#e3e7ed,#8b94a3);border-color:#b8c0cc;color:#070a12;font-weight:600}
+#note{margin:0;padding:5px 14px;font-size:.78rem;color:var(--dim);border-bottom:1px solid var(--line);text-align:center}
+#ask{margin:0 10px}#ask span{flex:1 1 100%}
 </style>
 </head>
 <body>
-<header><h1>💥 Mr. Boom</h1><button id="tab" hidden>Memory</button><button id="out" hidden>Log out</button></header>
-<p id="note" hidden>Google may see free-tier AI chats and saved facts. Don’t enter sensitive details.</p>
+<header><img src="icon-192.png" alt=""><h1>Mr. Boom</h1><button id="tab" hidden>Memory</button><button id="out" hidden>Log out</button></header>
+<p id="note" hidden>Google may see free-tier chats, photos and saved facts. Don’t share sensitive details.</p>
 <main>
-<form id="setup" class="col" hidden><p>Connect your Supabase project.</p><input id="url" type="url" placeholder="Project URL" required><input id="key" placeholder="Publishable key (sb_publishable_…)" required><button>Connect</button></form>
-<form id="login" class="col" hidden><input id="email" type="email" placeholder="Email" required><input id="pass" type="password" placeholder="Password" required><button>Log in</button><button type="button" id="reset">Change project</button></form>
-<section id="chat" hidden><div class="row"><button id="clear">Clear chat history</button></div>
-<div id="ask" class="card row" role="alertdialog" aria-label="Confirm clearing chat" hidden><span>Delete all chat messages? Saved facts stay. This can’t be undone.</span><button id="yes">Delete</button><button id="no">Cancel</button></div>
-<div class="list" id="log"></div><form id="send"><input id="text" placeholder="Talk to Mr. Boom" maxlength="4000" autocomplete="off"><button>Send</button></form></section>
-<section id="memory" hidden><div class="list" id="facts"></div><form id="add"><input id="fact" placeholder="Add a fact" maxlength="1000"><button>Add</button></form></section>
+<form id="setup" class="col" hidden><p>Connect your Supabase project.</p><input id="url" type="url" placeholder="Project URL" required><input id="key" placeholder="Publishable key (sb_publishable_…)" required><button class="primary">Connect</button></form>
+<form id="login" class="col" hidden><input id="email" type="email" placeholder="Email" required><input id="pass" type="password" placeholder="Password" required><button class="primary">Log in</button><button type="button" id="reset">Change project</button></form>
+<section id="chat" hidden>
+<div class="row"><select id="lang" aria-label="Voice language"><option value="en-US">English</option><option value="bn-BD">বাংলা</option></select><button id="aloud" aria-pressed="false">Read aloud</button><button id="clear">Clear chat history</button></div>
+<div id="ask" class="row msg card" role="alertdialog" aria-label="Confirm clearing chat" hidden><span>Delete all chat messages and photos? Saved facts stay. This can’t be undone.</span><button id="yes">Delete</button><button id="no">Cancel</button></div>
+<div class="list" id="log"></div>
+<div class="row" id="chip" hidden><span id="name"></span><button id="drop">Remove photo</button></div>
+<form id="send"><input id="file" type="file" accept="image/*" hidden><button type="button" id="attach" aria-label="Attach photo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button type="button" id="mic" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input id="text" placeholder="Message" maxlength="4000" autocomplete="off"><button class="primary" id="go">Send</button></form>
+</section>
+<section id="memory" hidden><div class="list" id="facts"></div><form id="add"><input id="fact" placeholder="Add a fact" maxlength="1000"><button class="primary">Add</button></form></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
