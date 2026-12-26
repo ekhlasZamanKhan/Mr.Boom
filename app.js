@@ -43,7 +43,7 @@ async function start() {
 
 async function enter() {
   show("chat");
-  $("tab").hidden = $("gear").hidden = $("note").hidden = false;
+  $("tab").hidden = $("talk").hidden = $("gear").hidden = $("note").hidden = false;
   const { data, error } = await db.from("messages").select("role,content,image_path,created_at").order("id", { ascending: false }).limit(100);
   $("log").replaceChildren();
   if (error) return bubble(error.message, "");
@@ -104,6 +104,7 @@ $("login").onsubmit = async (e) => {
 };
 $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
 $("tab").onclick = () => {
+  stopTalking();
   const toMemory = $("memory").hidden;
   show(toMemory ? "memory" : "chat");
   $("tab").textContent = toMemory ? "Chat" : "Planner";
@@ -119,7 +120,8 @@ $("send").onsubmit = async (e) => {
   const file = photo;
   const message = $("text").value.trim() || (file ? "Describe this photo." : "");
   if (!message || $("go").disabled) return;
-  recognition?.stop();
+  if (!talking) recognition?.stop();
+  lastReply = "";
   $("go").disabled = $("clear").disabled = true;
   $("ask").hidden = true;
   $("text").value = "";
@@ -144,7 +146,8 @@ $("send").onsubmit = async (e) => {
     }
     link(wait, data.reply);
     if (data.plan?.length) proposePlan(data.plan);
-    speak(data.reply);
+    lastReply = data.reply;
+    if (!talking && aloud) say(lastReply);
     wait.scrollIntoView({ block: "nearest" });
     data.memories.forEach(propose);
   } catch (err) {
@@ -191,19 +194,118 @@ async function removePhotos() {
 }
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let recognition = null;
+let recognition = null, talking = false, lastReply = "", audio = null, player = null, turn = 0;
+function listen(onText, onEnd) {
+  recognition = new Recognition();
+  recognition.lang = $("lang").value;
+  recognition.onresult = (e) => onText(e.results[0][0].transcript);
+  recognition.onerror = (e) => {
+    if (["no-speech", "aborted"].includes(e.error)) return;
+    stopTalking();
+    alert("Mic problem: " + e.error);
+  };
+  recognition.onend = () => { recognition = null; $("mic").setAttribute("aria-pressed", "false"); onEnd?.(); };
+  recognition.start();
+  $("mic").setAttribute("aria-pressed", "true");
+}
 $("mic").onclick = () => {
   if (!Recognition) return alert("Voice input isn’t supported here. Try Chrome.");
   if (recognition) return recognition.stop();
-  window.speechSynthesis?.cancel();
-  recognition = new Recognition();
-  recognition.lang = $("lang").value;
-  recognition.onresult = (e) => ($("text").value = ($("text").value + " " + e.results[0][0].transcript).trim());
-  recognition.onerror = (e) => alert("Mic problem: " + e.error);
-  recognition.onend = () => { recognition = null; $("mic").setAttribute("aria-pressed", "false"); };
-  recognition.start();
-  $("mic").setAttribute("aria-pressed", "true");
+  hush();
+  listen((t) => ($("text").value = ($("text").value + " " + t).trim()));
 };
+
+function hush() {
+  turn++;
+  window.speechSynthesis?.cancel();
+  try { player?.stop(); } catch {}
+}
+const maleVoice = (lang) => speechSynthesis.getVoices().find((v) =>
+  v.lang.replace("_", "-").startsWith(lang) && !/female/i.test(v.name) &&
+  /\bmale\b|david|mark|guy|ryan|george|daniel|pradeep|bashkar/i.test(v.name));
+
+// Speaks and resolves when finished: a male device voice, else free Gemini speech.
+async function say(reply) {
+  hush();
+  const mine = turn;
+  const text = reply.replace(/^[✓⏰⚠].*$/gm, "").replace(/https?:\/\/\S+/g, "").trim();
+  if (!text) return;
+  const lang = /[\u0980-\u09FF]/.test(text) ? "bn" : "en";
+  const voice = window.speechSynthesis && maleVoice(lang);
+  if (!voice) {
+    try {
+      const { data, error } = await db.functions.invoke("chat", { body: { action: "tts", text } });
+      if (error) throw error;
+      if (mine !== turn) return;
+      audio ||= new AudioContext();
+      await audio.resume();
+      const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
+      let buffer;
+      if (String.fromCharCode(...bytes.slice(0, 4)) === "RIFF") buffer = await audio.decodeAudioData(bytes.buffer);
+      else {
+        const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+        buffer = audio.createBuffer(1, pcm.length, 24000);
+        buffer.getChannelData(0).set(Float32Array.from(pcm, (v) => v / 32768));
+      }
+      if (mine !== turn) return;
+      player = audio.createBufferSource();
+      player.buffer = buffer;
+      player.connect(audio.destination);
+      return await new Promise((done) => { player.onended = done; player.start(); });
+    } catch (e) { console.warn("Online voice failed", e); }
+  }
+  if (!window.speechSynthesis || mine !== turn) return;
+  await new Promise((done) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === "bn" ? "bn-BD" : "en-US";
+    if (voice) u.voice = voice;
+    u.onend = u.onerror = done;
+    speechSynthesis.speak(u);
+  });
+}
+
+function converse() {
+  if (!talking) return;
+  let heard = "", quiet = converse.quiet || 0;
+  $("state").textContent = "Listening…";
+  listen((t) => (heard = t), async () => {
+    if (!talking) return;
+    if (!heard) {
+      converse.quiet = quiet + 1;
+      return converse.quiet < 3 ? converse() : stopTalking();
+    }
+    converse.quiet = 0;
+    $("state").textContent = "Thinking…";
+    $("text").value = heard;
+    await $("send").onsubmit(new Event("submit"));
+    if (!talking) return;
+    if (!lastReply) return stopTalking();
+    $("state").textContent = "Speaking…";
+    await say(lastReply);
+    converse();
+  });
+}
+function stopTalking() {
+  talking = false;
+  converse.quiet = 0;
+  $("voice").hidden = true;
+  recognition?.abort();
+  hush();
+}
+$("talk").onclick = () => {
+  if (!Recognition) return alert("Voice chat isn’t supported here. Try Chrome.");
+  if (talking || $("go").disabled) return;
+  recognition?.abort();
+  audio ||= new AudioContext();
+  audio.resume();
+  show("chat");
+  $("tab").textContent = "Planner";
+  home(false);
+  talking = true;
+  $("voice").hidden = false;
+  setTimeout(converse, 250);
+};
+$("stop").onclick = stopTalking;
 
 let aloud = localStorage.getItem("aloud") === "1";
 $("aloud").setAttribute("aria-pressed", aloud);
@@ -211,15 +313,8 @@ $("aloud").onclick = () => {
   aloud = !aloud;
   localStorage.setItem("aloud", aloud ? "1" : "0");
   $("aloud").setAttribute("aria-pressed", aloud);
-  if (!aloud) window.speechSynthesis?.cancel();
+  if (!aloud) hush();
 };
-function speak(text) {
-  if (!aloud || !window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = /[\u0980-\u09FF]/.test(text) ? "bn-BD" : "en-US";
-  speechSynthesis.speak(u);
-}
 $("lang").value = localStorage.getItem("lang") || "en-US";
 $("lang").onchange = () => localStorage.setItem("lang", $("lang").value);
 
@@ -273,6 +368,14 @@ async function loadPlanner() {
     box.append(el("strong", x.day), input,
       button("Save", () => run(db.from("plans").update({ body: input.value }).eq("id", x.id))),
       button("Delete", () => confirm("Delete this plan?") && run(db.from("plans").delete().eq("id", x.id))));
+    return box;
+  }));
+  const f = await db.from("followups").select("id,task").eq("done", false).order("ask_at");
+  $("followups").replaceChildren(...(f.data ?? []).map((x) => {
+    const box = el("div", "", "row");
+    box.append(el("span", x.task),
+      button("Done", () => run(db.from("followups").update({ done: true }).eq("id", x.id))),
+      button("Delete", () => run(db.from("followups").delete().eq("id", x.id))));
     return box;
   }));
   $("reminders").replaceChildren(...r.data.map((x) => {

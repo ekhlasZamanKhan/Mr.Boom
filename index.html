@@ -59,6 +59,7 @@ a{color:inherit}
 </head>
 <body>
 <header><button id="brand" aria-label="Home"><img src="logo.png" alt=""><h1>Mr. Boom</h1></button><button id="tab" hidden>Planner</button>
+<button id="talk" class="icon" aria-label="Start voice chat" hidden><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></button>
 <button id="gear" class="icon" aria-label="Settings" hidden><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></header>
 <p id="note" hidden>Google may see free-tier chats, photos and saved facts. Don’t share sensitive details.</p>
 <main>
@@ -69,13 +70,14 @@ a{color:inherit}
 <div class="chips"><button data-ask="Help me plan my day.">Plan my day</button><button data-fill="Explain this EEE topic: ">Explain a topic</button><button data-ask="Give me a quick motivation boost.">Motivate me</button><button data-ask="Ask me about my goals.">My goals</button><button data-ask="Plan my week.">Plan my week</button><button id="resume">Continue chat</button></div></div>
 <div class="list" id="log" hidden></div>
 <div class="row" id="chip" hidden><span id="name"></span><button id="drop">Remove photo</button></div>
+<div class="row" id="voice" role="status" hidden><span id="state"></span><button id="stop" class="primary">Stop voice chat</button></div>
 <form id="send"><input id="file" type="file" accept="image/*" hidden>
 <button type="button" id="attach" aria-label="Attach photo"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
 <input id="text" placeholder="Message Mr. Boom" maxlength="4000" autocomplete="off">
 <button type="button" id="mic" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <button class="primary" id="go" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
 </section>
-<section id="memory" hidden><div class="list"><h2>Plans</h2><div id="plans"></div><h2>Reminders</h2><div id="reminders"></div><h2>Memory</h2><div id="facts"></div></div><form id="add"><input id="fact" placeholder="Add a fact" maxlength="1000"><button class="primary">Add</button></form></section>
+<section id="memory" hidden><div class="list"><h2>Plans</h2><div id="plans"></div><h2>Follow-ups</h2><div id="followups"></div><h2>Reminders</h2><div id="reminders"></div><h2>Memory</h2><div id="facts"></div></div><form id="add"><input id="fact" placeholder="Add a fact" maxlength="1000"><button class="primary">Add</button></form></section>
 </main>
 <dialog id="settings"><h2>Settings</h2>
 <label>Voice language<select id="lang"><option value="en-US">English</option><option value="bn-BD">বাংলা</option></select></label>
