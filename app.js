@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const show = (id) => ["setup", "login", "chat", "memory"].forEach((v) => ($(v).hidden = v !== id));
+const show = (id) => ["setup", "login", "chat"].forEach((v) => ($(v).hidden = v !== id));
 const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls || "" });
 function home(on) {
   $("home").hidden = !on;
@@ -43,7 +43,7 @@ async function start() {
 
 async function enter() {
   show("chat");
-  $("tab").hidden = $("talk").hidden = $("gear").hidden = $("note").hidden = false;
+  $("talk").hidden = $("gear").hidden = $("note").hidden = false;
   const { data, error } = await db.from("messages").select("role,content,image_path,created_at").order("id", { ascending: false }).limit(100);
   $("log").replaceChildren();
   if (error) return bubble(error.message, "");
@@ -61,34 +61,6 @@ async function enter() {
   home(true);
 }
 
-async function saveFact(fact) {
-  const { error } = await db.from("memories").insert({ fact });
-  if (error) alert(error.message);
-  return !error;
-}
-
-function propose(fact) {
-  const card = bubble("Remember this?\n" + fact + "\n", "card");
-  card.append(
-    button("Save", async () => { if (await saveFact(fact)) card.textContent = "Saved: " + fact; }), " ",
-    button("No", () => card.parentElement.remove()));
-  card.scrollIntoView();
-}
-
-async function loadFacts() {
-  const { data, error } = await db.from("memories").select("id,fact").order("id");
-  if (error) return alert(error.message);
-  $("facts").replaceChildren(...data.map((m) => {
-    const box = el("div", "", "row");
-    const input = Object.assign(el("textarea", ""), { value: m.fact, maxLength: 1000 });
-    const run = async (query) => { const r = await query; r.error ? alert(r.error.message) : loadFacts(); };
-    box.append(input,
-      button("Save", () => run(db.from("memories").update({ fact: input.value.trim() }).eq("id", m.id))),
-      button("Delete", () => confirm("Delete this fact?") && run(db.from("memories").delete().eq("id", m.id))));
-    return box;
-  }));
-}
-
 $("setup").onsubmit = (e) => {
   e.preventDefault();
   localStorage.setItem("url", $("url").value.trim());
@@ -103,18 +75,6 @@ $("login").onsubmit = async (e) => {
   enter();
 };
 $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
-$("tab").onclick = () => {
-  stopTalking();
-  const toMemory = $("memory").hidden;
-  show(toMemory ? "memory" : "chat");
-  $("tab").textContent = toMemory ? "Chat" : "Planner";
-  if (toMemory) { loadFacts(); loadPlanner(); }
-};
-$("add").onsubmit = async (e) => {
-  e.preventDefault();
-  const fact = $("fact").value.trim();
-  if (fact && (await saveFact(fact))) { $("fact").value = ""; loadFacts(); }
-};
 $("send").onsubmit = async (e) => {
   e.preventDefault();
   const file = photo;
@@ -145,11 +105,9 @@ $("send").onsubmit = async (e) => {
       throw new Error(info?.error || error.message);
     }
     link(wait, data.reply);
-    if (data.plan?.length) proposePlan(data.plan);
     lastReply = data.reply;
     if (!talking && aloud) say(lastReply);
     wait.scrollIntoView({ block: "nearest" });
-    data.memories.forEach(propose);
   } catch (err) {
     wait.textContent = err.message;
     $("text").value = message;
@@ -299,7 +257,6 @@ $("talk").onclick = () => {
   audio ||= new AudioContext();
   audio.resume();
   show("chat");
-  $("tab").textContent = "Planner";
   home(false);
   talking = true;
   $("voice").hidden = false;
@@ -336,9 +293,8 @@ $("yes").onclick = async () => {
 $("gear").onclick = () => { $("ask").hidden = true; $("settings").showModal(); };
 $("close").onclick = () => $("settings").close();
 $("brand").onclick = () => {
-  if ($("tab").hidden) return;
+  if ($("gear").hidden) return;
   show("chat");
-  $("tab").textContent = "Planner";
   home(true);
 };
 $("resume").onclick = () => home(false);
@@ -347,44 +303,6 @@ document.querySelectorAll("[data-ask],[data-fill]").forEach((b) => (b.onclick = 
   $("text").value = b.dataset.ask || b.dataset.fill;
   b.dataset.ask ? $("send").requestSubmit() : $("text").focus();
 }));
-
-function proposePlan(plan) {
-  const card = bubble("Save this plan? It replaces any plan on the same days.\n\n" + plan.map((p) => p.day + "\n" + p.body).join("\n\n") + "\n", "card");
-  card.append(button("Save", async () => {
-    const { error } = await db.from("plans").upsert(plan.map(({ day, body }) => ({ day, body })), { onConflict: "user_id,day" });
-    if (error) return alert(error.message);
-    card.textContent = "Plan saved. Open Planner to edit it.";
-  }), " ", button("No", () => card.parentElement.remove()));
-}
-
-async function loadPlanner() {
-  const run = async (q) => { const r = await q; r.error ? alert(r.error.message) : loadPlanner(); };
-  const p = await db.from("plans").select("id,day,body").order("day");
-  const r = await db.from("reminders").select("id,body,due_at").eq("sent", false).order("due_at");
-  if (p.error || r.error) return alert((p.error || r.error).message);
-  $("plans").replaceChildren(...p.data.map((x) => {
-    const box = el("div", "", "row");
-    const input = Object.assign(el("textarea", ""), { value: x.body });
-    box.append(el("strong", x.day), input,
-      button("Save", () => run(db.from("plans").update({ body: input.value }).eq("id", x.id))),
-      button("Delete", () => confirm("Delete this plan?") && run(db.from("plans").delete().eq("id", x.id))));
-    return box;
-  }));
-  const f = await db.from("followups").select("id,task").eq("done", false).order("ask_at");
-  $("followups").replaceChildren(...(f.data ?? []).map((x) => {
-    const box = el("div", "", "row");
-    box.append(el("span", x.task),
-      button("Done", () => run(db.from("followups").update({ done: true }).eq("id", x.id))),
-      button("Delete", () => run(db.from("followups").delete().eq("id", x.id))));
-    return box;
-  }));
-  $("reminders").replaceChildren(...r.data.map((x) => {
-    const box = el("div", "", "row");
-    box.append(el("span", new Date(x.due_at).toLocaleString() + ": " + x.body),
-      button("Delete", () => run(db.from("reminders").delete().eq("id", x.id))));
-    return box;
-  }));
-}
 
 $("notify").onclick = async () => {
   try {
