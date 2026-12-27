@@ -105,6 +105,7 @@ $("send").onsubmit = async (e) => {
       throw new Error(info?.error || error.message);
     }
     link(wait, data.reply);
+    data.pending?.forEach(confirmCard);
     lastReply = data.reply;
     if (!talking && aloud) say(lastReply);
     wait.scrollIntoView({ block: "nearest" });

@@ -73,6 +73,25 @@ option{background:#0a101e}[aria-pressed=true]{border-color:#e6eaf1;box-shadow:va
 @keyframes wave{to{transform:scale(1.35);opacity:0}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.face{width:100%;height:100%;overflow:visible;position:relative;filter:drop-shadow(0 0 14px #c6cfdd55)}
+#voice .face{width:auto;height:min(230px,28vh)}.halo{width:min(260px,56vw,32vh)}
+.face .s,.face .t,.face .grin{fill:none;stroke:url(#ag);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.face .thin,.face .t{stroke-width:3}
+.face .t,.face .grin{stroke:#dfe4ec}.face .eye,.face .mouth{fill:#e9edf4}
+.head{animation:breathe2 4.5s ease-in-out infinite}
+.eye,.mouth,.brows{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.eye{animation:eyes 5s infinite}.grin{opacity:0}
+[data-state=listening] .brows{transform:translateY(-3px)}
+[data-state=thinking] .eye{animation:none;transform:translate(4px,-6px)}[data-state=thinking] .brows{transform:translateY(-6px)}
+[data-state=speaking] .mouth{animation:chat .32s ease-in-out infinite alternate}
+.synced [data-state=speaking] .mouth{animation:none;transform:scaleY(var(--m,1));transition:none}
+[data-mood=smile] .grin{opacity:1}[data-mood=smile] #home .mouth,[data-mood=smile] #voice:not([data-state=speaking]) .mouth{opacity:0}
+[data-mood=smile] [data-state=speaking] .grin{opacity:0}
+[data-mood=wince] .eye{animation:none;transform:scaleY(.15)}[data-mood=wince] .head{animation:wince .5s}
+@keyframes eyes{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+@keyframes chat{from{transform:scaleY(.5)}to{transform:scaleY(2.2)}}
+@keyframes breathe2{50%{transform:translateY(-3px)}}
+@keyframes wince{30%{transform:translateX(-6px) rotate(-3deg)}70%{transform:translateX(5px) rotate(2deg)}}
+@media(max-height:600px){#voice .face{height:110px}}
 </style>
 </head>
 <body>
@@ -101,9 +120,11 @@ option{background:#0a101e}[aria-pressed=true]{border-color:#e6eaf1;box-shadow:va
 <label>Voice language<select id="lang"><option value="en-US">English</option><option value="bn-BD">বাংলা</option></select></label>
 <button id="aloud" aria-pressed="false">Read replies aloud</button><button id="clear">Clear chat history</button>
 <div id="ask" hidden><p>Delete all chat messages and photos? Saved facts stay. This can’t be undone.</p><button id="yes">Delete</button> <button id="no">Cancel</button></div>
-<button id="notify">Enable notifications</button><button id="out">Log out</button><button id="close" class="primary">Done</button></dialog>
+<button id="google">Connect Google</button><button id="notify">Enable notifications</button><button id="out">Log out</button><button id="close" class="primary">Done</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
+<script src="face.js"></script>
+<script src="google.js"></script>
 <script src="live.js"></script>
 </body>
 </html>

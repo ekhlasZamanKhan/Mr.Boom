@@ -7,6 +7,7 @@ async function openCamera() {
     cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
   } catch (e) { return alert("Camera problem: " + e.message); }
   $("video").srcObject = cam;
+  $("video").classList.toggle("mirror", facing === "user");
   await $("video").play();
   $("cam").hidden = false;
   home(false);
@@ -45,6 +46,13 @@ $("snap").onclick = () => {
   }, "image/jpeg", 0.85);
 };
 
+const setState = (text) => ($("state").textContent = text);
+// The orb follows the status text, in both live and basic voice chat.
+new MutationObserver(() => {
+  const t = $("state").textContent;
+  $("voice").dataset.state = /Think|Connect/.test(t) ? "thinking" : /Speak/.test(t) ? "speaking" : "listening";
+}).observe($("state"), { childList: true });
+
 function silence(s) {
   s.playing.forEach((p) => { try { p.stop(); } catch {} });
   s.playing = [];
@@ -56,12 +64,22 @@ function play(s, b64) {
   buffer.getChannelData(0).set(Float32Array.from(pcm, (v) => v / 32768));
   const src = s.out.createBufferSource();
   src.buffer = buffer;
-  src.connect(s.out.destination);
+  if (!s.analyser) {
+    s.analyser = s.out.createAnalyser();
+    s.analyser.fftSize = 512;
+    s.analyser.connect(s.out.destination);
+    lipSync(s.analyser, () => live === s);
+  }
+  src.connect(s.analyser);
   s.next = Math.max(s.next, s.out.currentTime + 0.03);
   src.start(s.next);
   s.next += buffer.duration;
   s.playing.push(src);
-  src.onended = () => (s.playing = s.playing.filter((p) => p !== src));
+  setState("Speaking…");
+  src.onended = () => {
+    s.playing = s.playing.filter((p) => p !== src);
+    if (live === s && !s.playing.length) setState("Listening…");
+  };
 }
 
 function startMic(s) {
@@ -77,20 +95,22 @@ function startMic(s) {
 async function onLive(s, m) {
   if (m.setupComplete) {
     s.ready = true;
-    $("state").textContent = "Live. Just talk; you can interrupt.";
+    setState("Listening…");
     return startMic(s);
   }
   for (const call of m.toolCall?.functionCalls ?? []) {
     s.tool = true;
+    setState("Thinking…");
     const { data, error } = await db.functions.invoke("chat", { body: { message: String(call.args.request).slice(0, 4000) } });
     const result = error ? "Failed. Nothing was confirmed as saved." : data.reply;
-    if (!error) link(bubble("", "model"), data.reply);
+    if (!error) { link(bubble("", "model"), data.reply); data.pending?.forEach(confirmCard); }
     transmit({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response: { result } }] } });
   }
   const c = m.serverContent;
   if (!c) return;
-  if (c.interrupted) silence(s);
+  if (c.interrupted) { silence(s); setState("Listening…"); }
   s.said += c.inputTranscription?.text ?? "";
+  if (c.inputTranscription && isDhap(s.said)) mood("wince");
   s.answer += c.outputTranscription?.text ?? "";
   c.modelTurn?.parts?.forEach((p) => p.inlineData && play(s, p.inlineData.data));
   if (c.turnComplete) {
@@ -128,7 +148,7 @@ $("talk").onclick = async () => {
   show("chat");
   home(false);
   $("voice").hidden = false;
-  $("state").textContent = "Connecting…";
+  setState("Connecting…");
   const fail = (why) => {
     if (live !== s) return;
     console.warn("Live voice:", why);
