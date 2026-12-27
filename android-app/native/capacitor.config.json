@@ -1,0 +1,1 @@
+{ "appId": "app.mrboom.assistant", "appName": "Mr. Boom", "webDir": "www", "android": { "useLegacyBridge": true } }
