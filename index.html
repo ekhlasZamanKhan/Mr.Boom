@@ -93,6 +93,7 @@ option{background:#0a101e}[aria-pressed=true]{border-color:#e6eaf1;box-shadow:va
 @keyframes wince{30%{transform:translateX(-6px) rotate(-3deg)}70%{transform:translateX(5px) rotate(2deg)}}
 @media(max-height:600px){#voice .face{height:110px}}
 </style>
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
 <header><button id="brand" aria-label="Home"><img src="logo.png" alt=""><h1>Mr. Boom</h1></button><button id="talk" class="icon" aria-label="Start voice chat" hidden><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></button>
@@ -122,9 +123,11 @@ option{background:#0a101e}[aria-pressed=true]{border-color:#e6eaf1;box-shadow:va
 <div id="ask" hidden><p>Delete all chat messages and photos? Saved facts stay. This can’t be undone.</p><button id="yes">Delete</button> <button id="no">Cancel</button></div>
 <button id="google">Connect Google</button><button id="notify">Enable notifications</button><button id="out">Log out</button><button id="close" class="primary">Done</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="native.js"></script>
 <script src="app.js"></script>
 <script src="face.js"></script>
 <script src="google.js"></script>
 <script src="live.js"></script>
+<script src="dashboard.js"></script>
 </body>
 </html>
